@@ -18,6 +18,7 @@ Short overview in 8 slides: [docs/presentation/AI_Ops_Assistant.pdf](docs/presen
 - [Dashboard](#dashboard)
 - [AI investigation (optional)](#ai-investigation-optional)
 - [Security](#security)
+- [Resource use](#resource-use)
 - [Tests](#tests)
 - [Results from real runs](#results-from-real-runs)
 - [Project structure](#project-structure)
@@ -212,6 +213,34 @@ Some errors name no other part of the app, for example `fatal: session store una
 - **Nothing is exposed.** n8n, PostgreSQL, Grafana, Prometheus and the proxy listen on 127.0.0.1 only.
 - **Secrets stay in `.env`.** It is excluded from Git with permissions 600. Rendered credential files are deleted after import, also when the install fails.
 - **It never fixes anything by itself.** Reports suggest commands; a person runs them.
+
+## Resource use
+
+A scan every minute sounds like a lot, but most scans do almost nothing.
+
+What happens each minute:
+
+1. **One request to Docker** through the read-only proxy: list all containers and their status. This is the same small metadata request as `docker ps` and takes milliseconds.
+2. **One small read query** for open incidents, to see if any of them are healthy again.
+3. **If everything is healthy, the scan stops there.** No log reading, no database write, no email, no AI.
+4. **Only for a broken container** are its details and its last 200 log lines read (not the whole log), and its dependencies followed.
+5. **A known incident is only counted:** one small database update and no new email. One email per problem, not one per minute.
+6. **The AI model never runs on a schedule.** It is off by default, and when switched on it only runs for an error no rule can explain. It is the only heavy part, and it stays out of the normal loop.
+
+Measured with `docker stats` on the development laptop (idle, December 2026):
+
+| Part | CPU | RAM |
+|---|---|---|
+| PostgreSQL | 0.01% | 33 MB |
+| Docker proxy | 0.04% | 10 MB |
+| Alertmanager | 0.00% | 40 MB |
+| Prometheus | 0.25% | 111 MB |
+| Grafana | 0.06% | 198 MB |
+| node-exporter | 3.69% | 26 MB |
+
+n8n was not running during this measurement; as a Node.js app it usually needs a few hundred MB when idle. node-exporter, Prometheus, Alertmanager and Grafana belong to the optional `metrics` profile; the core is only the proxy, PostgreSQL and n8n.
+
+On a rented server with a fixed monthly price, a scan every minute adds no cost of its own. Everything is self-hosted, so there is no per-run or per-token billing. The AI agent is capped at 6 steps, and nothing in the workflow triggers itself.
 
 ## Tests
 
