@@ -197,8 +197,10 @@ All settings live in `.env`. After a change, run `./install.sh` again.
 | `APP_LABELS` | | Short names for the email subject, for example `my-shop-prod=shop,blog=blog` |
 | `SCAN_EVERY_MINUTES` | `1` | How often to scan (1 to 60) |
 | `TIMEZONE` | `Europe/Berlin` | Time zone for the times in the emails |
-| `AI_INVESTIGATION` | `off` | `off` or `local` (see below) |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://127.0.0.1:11434`, `qwen3:8b` | Model for the AI investigation |
+| `AI_INVESTIGATION` | `off` | `off`, `local` or `api` (see below) |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | `http://127.0.0.1:11434`, `qwen3:8b` | Local model for `local` |
+| `AI_API_URL`, `AI_API_KEY`, `AI_API_MODEL` | | Hosted model for `api` |
+| `AI_API_HEADER_NAME`, `AI_API_HEADER_VALUE` | | Optional extra header for a company AI gateway |
 | `COMPOSE_PROFILES` | `n8n` | Optional parts to run: `n8n`, `metrics`, `demo` |
 | `N8N_CONTAINER` | `ai-ops-n8n` | The n8n container to install into |
 
@@ -225,14 +227,45 @@ Grafana listens on 127.0.0.1:3000. Use an SSH tunnel as for n8n.
 
 ![AI investigation stage](docs/images/workflow-ai-investigation.png)
 
-Some errors name no other part of the app, for example `fatal: session store unavailable`. The rules can report the error but not the reason. With `AI_INVESTIGATION=local`, an n8n AI Agent with a local Ollama model takes over:
+Some errors name no other part of the app, for example `fatal: session store unavailable`. The rules can report the error but not the reason. With `AI_INVESTIGATION=local` or `api`, an n8n AI Agent takes over:
 
 - It gets five read-only tools: list the app's containers, read a container's logs, read a container's state, query Prometheus, and call an HTTP endpoint of the app.
 - It answers in a fixed JSON format with the cause, the evidence and next steps, at most 6 steps.
 - **Every quote it gives as evidence is checked against the real tool results.** Claims that do not appear in any tool result are thrown out and listed as "thrown out" in the email.
 - The first email is sent before the investigation starts. The investigation result follows in a second email, so a slow model never delays the alert.
 
-**Honest status:** on a laptop without a GPU this is too slow. qwen3:8b read about 15 tokens per second, and one investigation did not finish within 25 minutes. In an earlier test the model answered without calling any tool and named a database container that did not exist. The evidence check caught it and dropped every claim. Use this option only on a machine with a GPU, or leave it `off`. The rules work fully without it.
+### Choosing the model
+
+| Mode | Model | Good for |
+|---|---|---|
+| `off` | none | Default. Rules only, no extra RAM, nothing leaves the server. |
+| `local` | Ollama on the server (`OLLAMA_MODEL`) | Servers with a GPU, when logs must stay on the server. |
+| `api` | any hosted model with an API key | Servers without a GPU. Fast, paid per token. |
+
+`api` works with every provider that offers the OpenAI chat completions format, which most do. That includes company AI gateways with their own keys:
+
+```ini
+AI_INVESTIGATION=api
+AI_API_URL=https://api.openai.com/v1        # OpenAI
+# AI_API_URL=https://api.anthropic.com/v1/  # Claude (Anthropic's OpenAI compatible endpoint)
+# AI_API_URL=https://api.mistral.ai/v1      # Mistral
+# AI_API_URL=https://openrouter.ai/api/v1   # OpenRouter (many models, one key)
+# AI_API_URL=https://ai.your-company.example/v1   # your company's own gateway
+AI_API_KEY=your-key
+AI_API_MODEL=the-model-name
+```
+
+If a company gateway needs an extra header (for example a team or project id), set `AI_API_HEADER_NAME` and `AI_API_HEADER_VALUE`. The model has to support tool calling, because the agent works through its read-only tools. Run `./install.sh` again after the change. The key is stored only in `.env` and in the n8n credential.
+
+Things to know before using `api`:
+
+- **Logs leave the server.** The agent sends log lines and container details to the provider. Check that this is allowed for your data, or use a company gateway or `local`.
+- **Cost stays small.** The AI runs only for errors no rule explains, not on every scan, and stops after 6 steps. `maxTokens` is limited to 2000 per answer. Set a spending limit at the provider anyway.
+- **The evidence check is the same.** A hosted model's claims are checked against the real tool results exactly like a local model's.
+
+**Test status of `api`:** the settings, their checks and the generated n8n model and credential are tested offline (missing key, wrong URL, gateway header). A full investigation against a live provider has not been run yet.
+
+**Honest status:** on a laptop without a GPU this is too slow. qwen3:8b read about 15 tokens per second, and one investigation did not finish within 25 minutes. In an earlier test the model answered without calling any tool and named a database container that did not exist. The evidence check caught it and dropped every claim. Use `local` only on a machine with a GPU, use `api`, or leave it `off`. The rules work fully without it.
 
 ## Security
 
