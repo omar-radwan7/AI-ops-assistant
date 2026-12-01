@@ -13,6 +13,7 @@ Short overview in 8 slides: [docs/presentation/AI_Ops_Assistant.pdf](docs/presen
 - [Why](#why)
 - [How it works](#how-it-works)
 - [What it can find](#what-it-can-find)
+- [Several problems at once](#several-problems-at-once)
 - [Setup](#setup)
 - [Configuration](#configuration)
 - [Dashboard](#dashboard)
@@ -76,6 +77,22 @@ Two rules keep the reports honest:
 - **Recovering is not a new problem.** If every error is older than the restart of the part it complains about, the container is only waiting for Docker's next restart, and no email is sent.
 
 When there is an error but no rule explains it, the email shows the error and the log location, and the optional AI investigation can take over.
+
+## Several problems at once
+
+Every scan looks at all broken containers together and sorts them into incidents.
+
+- **Connected failures become one incident.** If the database stops and the backend crashes because it cannot connect, the dependencies are followed (`depends_on` and service names in the logs). The result is one report with the database as the root cause and the backend and frontend listed as affected. One email, and the developer fixes the right part first.
+- **Unrelated failures stay separate.** If one service cannot get its port and another has a full disk at the same time, they are two incidents with two causes and two emails.
+- **Repeats are counted, not resent.** Each incident has a fingerprint. Later scans only raise its occurrence count, and one "resolved" email follows when it is fixed.
+
+Both cases are covered by the offline tests (a db, backend and frontend chain, and two unrelated problems in the same app).
+
+Limits:
+
+- Failures are only linked through dependencies the tool can see. Two services that fail because of the same hidden cause, for example an external API or the network, are reported as two incidents.
+- It works per server. Problems that span several servers are not connected.
+- Many apps failing at once means one email per incident. A combined summary email is a possible next step.
 
 ## Setup
 
