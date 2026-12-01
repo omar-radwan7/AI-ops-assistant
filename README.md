@@ -169,6 +169,16 @@ Run it again after every change to `.env`. It is safe to repeat.
   docker compose -f tests/scenarios/hidden-cause/docker-compose.yml stop
   ```
 
+### Which server it watches
+
+There is no server address to configure. The tool is installed on the server itself, next to the apps, and watches the server it runs on through the local Docker connection (the read-only proxy on 127.0.0.1).
+
+To watch a server, connect to it (for example with SSH), clone the repository there and run `./install.sh`. From then on, every Docker Compose app on that server is watched.
+
+For several servers, install it on each one. Every copy watches only its own server and sends its own emails. `APP_LABELS` helps to tell the emails apart.
+
+This keeps it simple and safe: it never needs SSH keys or passwords for other machines, and nothing is exposed to the network. The trade-off is that there is no central view across servers.
+
 ### Using an n8n you already run
 
 If the server already has n8n, remove `n8n` from `COMPOSE_PROFILES` and set `N8N_CONTAINER` to the name of your n8n container. The installer imports into that instance and restarts it once. Your other workflows are not touched.
