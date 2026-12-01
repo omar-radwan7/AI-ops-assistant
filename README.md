@@ -237,10 +237,11 @@ Measured with `docker stats` on the development laptop (idle, December 2026):
 | Prometheus | 0.25% | 111 MB |
 | Grafana | 0.06% | 198 MB |
 | node-exporter | 3.69% | 26 MB |
+| n8n (both workflows active, 12 samples over 2 minutes) | 0.1 to 1.2% | 600 to 630 MB (about 980 MB in the first 20 seconds after start) |
 
-n8n was not running during this measurement; as a Node.js app it usually needs a few hundred MB when idle. node-exporter, Prometheus, Alertmanager and Grafana belong to the optional `metrics` profile; the core is only the proxy, PostgreSQL and n8n.
+n8n is by far the largest part. Together: about 0.65 GB RAM for the core (proxy, PostgreSQL, n8n) and about 1 GB with the metrics profile. On disk the images take about 1.6 GB for the core (1.3 GB of it is n8n) and about 2.5 GB with metrics. node-exporter, Prometheus, Alertmanager and Grafana belong to the optional `metrics` profile; the core is only the proxy, PostgreSQL and n8n.
 
-On a rented server with a fixed monthly price, a scan every minute adds no cost of its own. Everything is self-hosted, so there is no per-run or per-token billing. The AI agent is capped at 6 steps, and nothing in the workflow triggers itself.
+A server with 2 GB RAM is the minimum next to a small app; 4 GB is comfortable. On a rented server with a fixed monthly price, a scan every minute adds no cost of its own. Everything is self-hosted, so there is no per-run or per-token billing. The AI agent is capped at 6 steps, and nothing in the workflow triggers itself.
 
 ## Tests
 
